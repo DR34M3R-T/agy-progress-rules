@@ -43,13 +43,11 @@ git clone https://github.com/DR34M3R-T/agy-progress-rules.git ~/.gemini/config/p
 
 ## 打开设置 UI
 
-在插件目录下运行：
+插件已通过 **MCP App**（`mcp_config.json` + `mcp_server.py`）直接集成到 Antigravity 内部：
 
-```bash
-python ui/settings_server.py
-```
-
-脚本会自动启动本地临时 HTTP 服务并在默认浏览器中打开设置页面，修改后点击**保存设置**即可写入 `settings.json` 并即时生效（无需重启 Antigravity）。
+- **侧边栏 / 全局入口**：在 Antigravity 右侧边栏 `+` 菜单或左侧边栏中点击 **Progress Rules** 即可打开设置面板。
+- **对话内打开**：直接对 Agent 说“打开 progress-rules 设置”即可内嵌渲染设置面板。
+- **外部备用方式**：也可在插件目录下手动运行 `python ui/settings_server.py` 在浏览器中打开。
 
 ## 目录结构
 

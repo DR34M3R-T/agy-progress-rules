@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "progress-rules": {
+      "command": "python",
+      "args": ["${PLUGIN_ROOT}/mcp_server.py"]
+    }
+  }
+}
