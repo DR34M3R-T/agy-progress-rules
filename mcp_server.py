@@ -50,14 +50,33 @@ APP_HTML = """<!DOCTYPE html>
   <title>Progress Rules Settings</title>
   <style>
     :root {
-      --bg: var(--color-background-primary, #0f1117);
-      --card: var(--color-background-secondary, #181b23);
-      --border: var(--color-border-primary, #2a2f3d);
-      --text: var(--color-text-primary, #e6e8ef);
-      --muted: var(--color-text-secondary, #9aa0b0);
+      --bg: #0f1117;
+      --card: #181b23;
+      --border: #2a2f3d;
+      --text: #e6e8ef;
+      --muted: #9aa0b0;
+      --btn-sec-bg: #252a36;
       --accent: #4f8cff;
       --accent-hover: #3b78e7;
       --success: #2ea043;
+    }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        --bg: #ffffff;
+        --card: #f6f8fa;
+        --border: #d0d7de;
+        --text: #1f2328;
+        --muted: #656d76;
+        --btn-sec-bg: #eaeef2;
+      }
+    }
+    :root[data-theme="light"] {
+      --bg: #ffffff;
+      --card: #f6f8fa;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #656d76;
+      --btn-sec-bg: #eaeef2;
     }
     * { box-sizing: border-box; }
     body {
@@ -102,7 +121,7 @@ APP_HTML = """<!DOCTYPE html>
     }
     .btn-primary { background: var(--accent); color: #fff; flex: 1; }
     .btn-primary:hover { background: var(--accent-hover); }
-    .btn-secondary { background: #252a36; color: var(--text); }
+    .btn-secondary { background: var(--btn-sec-bg); color: var(--text); }
     .status { margin-top: 10px; font-size: 12px; color: var(--success); min-height: 16px; }
   </style>
 </head>
@@ -163,6 +182,23 @@ APP_HTML = """<!DOCTYPE html>
       promptEl.value = data.nudgePrompt || DEFAULT_PROMPT;
     }
 
+    function applyHostContext(ctx) {
+      if (!ctx) return;
+      if (ctx.theme === "light" || ctx.theme === "dark") {
+        document.documentElement.setAttribute("data-theme", ctx.theme);
+        document.documentElement.style.colorScheme = ctx.theme;
+      }
+      const vars = ctx.styles && ctx.styles.variables;
+      if (vars && typeof vars === "object") {
+        const root = document.documentElement.style;
+        if (vars["--color-background-primary"]) root.setProperty("--bg", vars["--color-background-primary"]);
+        if (vars["--color-background-secondary"]) root.setProperty("--card", vars["--color-background-secondary"]);
+        if (vars["--color-border-primary"]) root.setProperty("--border", vars["--color-border-primary"]);
+        if (vars["--color-text-primary"]) root.setProperty("--text", vars["--color-text-primary"]);
+        if (vars["--color-text-secondary"]) root.setProperty("--muted", vars["--color-text-secondary"]);
+      }
+    }
+
     window.addEventListener("message", (event) => {
       const msg = event.data;
       if (!msg || msg.jsonrpc !== "2.0") return;
@@ -173,18 +209,23 @@ APP_HTML = """<!DOCTYPE html>
         else resolve(msg.result);
         return;
       }
-      if (msg.method === "ui/notifications/tool-result" && msg.params && msg.params.structuredContent) {
+      if (msg.method === "ui/notifications/host-context-changed") {
+        applyHostContext(msg.params);
+      } else if (msg.method === "ui/notifications/tool-result" && msg.params && msg.params.structuredContent) {
         applyData(msg.params.structuredContent);
       }
     });
 
     async function init() {
       try {
-        await rpcRequest("ui/initialize", {
+        const initRes = await rpcRequest("ui/initialize", {
           appInfo: { name: "progress-rules-settings", version: "1.0.0" },
           appCapabilities: {},
           protocolVersion: "2026-01-26"
         });
+        if (initRes && initRes.hostContext) {
+          applyHostContext(initRes.hostContext);
+        }
         window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
         const res = await rpcRequest("tools/call", { name: "get_settings", arguments: {} });
         if (res && res.structuredContent) applyData(res.structuredContent);
