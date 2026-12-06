@@ -3,7 +3,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python ./hooks/progress_nudge.py",
+        "command": "node ./hooks/progress_nudge.mjs",
         "timeout": 5
       }
     ]

@@ -1,48 +1,47 @@
-import json
-import os
-import sys
+import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+import { fileURLToPath } from "node:url";
 
-PLUGIN_ROOT = os.path.dirname(os.path.abspath(__file__))
-SETTINGS_PATH = os.path.join(PLUGIN_ROOT, "settings.json")
-APP_URI = "ui://progress-rules/settings.html"
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SETTINGS_PATH = path.join(__dirname, "settings.json");
+const APP_URI = "ui://progress-rules/settings.html";
 
-DEFAULT_SETTINGS = {
-    "enabled": True,
-    "everySteps": 5,
-    "nudgePrompt": (
-        "[Progress Nudge] You have executed {steps} consecutive silent steps "
-        "without a user-facing update. Briefly narrate your current progress and next "
-        "step in 1-3 sentences before continuing."
-    ),
+const DEFAULT_SETTINGS = {
+  enabled: true,
+  everySteps: 5,
+  nudgePrompt:
+    "[Progress Nudge] You have executed {steps} consecutive silent steps " +
+    "without a user-facing update. Briefly narrate your current progress and next " +
+    "step in 1-3 sentences before continuing.",
+};
+
+function readSettings() {
+  const data = { ...DEFAULT_SETTINGS };
+  if (fs.existsSync(SETTINGS_PATH)) {
+    try {
+      const loaded = JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8"));
+      if (loaded && typeof loaded === "object") {
+        Object.assign(data, loaded);
+      }
+    } catch {
+      // ignore malformed file
+    }
+  }
+  return data;
 }
 
+function writeSettings(payload) {
+  const updated = {
+    enabled: payload?.enabled !== undefined ? Boolean(payload.enabled) : true,
+    everySteps: Math.max(1, Number.parseInt(payload?.everySteps ?? 5, 10) || 5),
+    nudgePrompt: String(payload?.nudgePrompt || DEFAULT_SETTINGS.nudgePrompt),
+  };
+  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(updated, null, 2) + "\n", "utf8");
+  return updated;
+}
 
-def read_settings() -> dict:
-    data = dict(DEFAULT_SETTINGS)
-    if os.path.isfile(SETTINGS_PATH):
-        try:
-            with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-            if isinstance(loaded, dict):
-                data.update(loaded)
-        except Exception:
-            pass
-    return data
-
-
-def write_settings(payload: dict) -> dict:
-    updated = {
-        "enabled": bool(payload.get("enabled", True)),
-        "everySteps": max(1, int(payload.get("everySteps", 5))),
-        "nudgePrompt": str(payload.get("nudgePrompt") or DEFAULT_SETTINGS["nudgePrompt"]),
-    }
-    with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
-        json.dump(updated, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    return updated
-
-
-APP_HTML = """<!DOCTYPE html>
+const APP_HTML = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -158,7 +157,7 @@ APP_HTML = """<!DOCTYPE html>
   </div>
 
   <script>
-    const DEFAULT_PROMPT = __DEFAULT_PROMPT__;
+    const DEFAULT_PROMPT = ${JSON.stringify(DEFAULT_SETTINGS.nudgePrompt)};
     const enabledEl = document.getElementById("enabled");
     const stepsEl = document.getElementById("everySteps");
     const promptEl = document.getElementById("nudgePrompt");
@@ -259,153 +258,122 @@ APP_HTML = """<!DOCTYPE html>
     init();
   </script>
 </body>
-</html>
-""".replace("__DEFAULT_PROMPT__", json.dumps(DEFAULT_SETTINGS["nudgePrompt"]))
+</html>`;
 
+const TOOLS = [
+  {
+    name: "open_settings",
+    title: "Progress Rules 设置",
+    description:
+      "Open the Progress Rules settings UI to configure enabled state, silent step threshold, and nudge prompt.",
+    inputSchema: { type: "object", properties: {} },
+    _meta: {
+      ui: { resourceUri: APP_URI },
+      "com.google.antigravity/ui": {
+        entrypoints: [
+          { type: "aux_pane", title: "Progress Rules" },
+          { type: "global", title: "Progress Rules" },
+        ],
+      },
+    },
+  },
+  {
+    name: "get_settings",
+    title: "Get Progress Rules Settings",
+    description: "Read current Progress Rules settings.",
+    inputSchema: { type: "object", properties: {} },
+    _meta: { ui: { visibility: ["app"] } },
+  },
+  {
+    name: "save_settings",
+    title: "Save Progress Rules Settings",
+    description: "Save Progress Rules settings to settings.json.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        enabled: { type: "boolean" },
+        everySteps: { type: "integer" },
+        nudgePrompt: { type: "string" },
+      },
+    },
+    _meta: { ui: { visibility: ["app"] } },
+  },
+];
 
-TOOLS = [
-    {
-        "name": "open_settings",
-        "title": "Progress Rules 设置",
-        "description": "Open the Progress Rules settings UI to configure enabled state, silent step threshold, and nudge prompt.",
-        "inputSchema": {"type": "object", "properties": {}},
-        "_meta": {
-            "ui": {"resourceUri": APP_URI},
-            "com.google.antigravity/ui": {
-                "entrypoints": [
-                    {"type": "aux_pane", "title": "Progress Rules"},
-                    {"type": "global", "title": "Progress Rules"},
-                ]
-            },
+function sendResponse(id, result, error) {
+  const resp = { jsonrpc: "2.0", id };
+  if (error !== undefined) resp.error = error;
+  else resp.result = result;
+  process.stdout.write(JSON.stringify(resp) + "\n");
+}
+
+function handleRequest(req) {
+  const { id, method = "", params = {} } = req;
+  if (id === undefined || id === null) return;
+
+  if (method === "initialize") {
+    sendResponse(id, {
+      protocolVersion: params.protocolVersion || "2024-11-05",
+      capabilities: { tools: {}, resources: {} },
+      serverInfo: { name: "progress-rules", version: "1.0.0" },
+    });
+  } else if (method === "tools/list") {
+    sendResponse(id, { tools: TOOLS });
+  } else if (method === "tools/call") {
+    const name = params.name;
+    const args = params.arguments || {};
+    if (name === "open_settings" || name === "get_settings") {
+      const data = readSettings();
+      sendResponse(id, {
+        content: [{ type: "text", text: JSON.stringify(data) }],
+        structuredContent: data,
+      });
+    } else if (name === "save_settings") {
+      const data = writeSettings(args);
+      sendResponse(id, {
+        content: [{ type: "text", text: "Settings saved." }],
+        structuredContent: data,
+      });
+    } else {
+      sendResponse(id, undefined, { code: -32601, message: `Unknown tool: ${name}` });
+    }
+  } else if (method === "resources/list") {
+    sendResponse(id, {
+      resources: [
+        {
+          uri: APP_URI,
+          name: "Progress Rules Settings",
+          mimeType: "text/html;profile=mcp-app",
         },
-    },
-    {
-        "name": "get_settings",
-        "title": "Get Progress Rules Settings",
-        "description": "Read current Progress Rules settings.",
-        "inputSchema": {"type": "object", "properties": {}},
-        "_meta": {"ui": {"visibility": ["app"]}},
-    },
-    {
-        "name": "save_settings",
-        "title": "Save Progress Rules Settings",
-        "description": "Save Progress Rules settings to settings.json.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "enabled": {"type": "boolean"},
-                "everySteps": {"type": "integer"},
-                "nudgePrompt": {"type": "string"},
-            },
-        },
-        "_meta": {"ui": {"visibility": ["app"]}},
-    },
-]
+      ],
+    });
+  } else if (method === "resources/read") {
+    if (params.uri === APP_URI) {
+      sendResponse(id, {
+        contents: [
+          {
+            uri: APP_URI,
+            mimeType: "text/html;profile=mcp-app",
+            text: APP_HTML,
+            _meta: { ui: { prefersBorder: false } },
+          },
+        ],
+      });
+    } else {
+      sendResponse(id, undefined, { code: -32002, message: `Resource not found: ${params.uri}` });
+    }
+  } else {
+    sendResponse(id, undefined, { code: -32601, message: `Method not found: ${method}` });
+  }
+}
 
-
-def send_response(msg_id, result=None, error=None) -> None:
-    resp = {"jsonrpc": "2.0", "id": msg_id}
-    if error is not None:
-        resp["error"] = error
-    else:
-        resp["result"] = result
-    sys.stdout.write(json.dumps(resp, ensure_ascii=True) + "\n")
-    sys.stdout.flush()
-
-
-def handle_request(req: dict) -> None:
-    msg_id = req.get("id")
-    method = req.get("method", "")
-    params = req.get("params") or {}
-
-    if msg_id is None:
-        return  # Notification, no response needed
-
-    if method == "initialize":
-        send_response(
-            msg_id,
-            {
-                "protocolVersion": params.get("protocolVersion", "2024-11-05"),
-                "capabilities": {"tools": {}, "resources": {}},
-                "serverInfo": {"name": "progress-rules", "version": "1.0.0"},
-            },
-        )
-    elif method == "tools/list":
-        send_response(msg_id, {"tools": TOOLS})
-    elif method == "tools/call":
-        name = params.get("name")
-        args = params.get("arguments") or {}
-        if name in ("open_settings", "get_settings"):
-            data = read_settings()
-            send_response(
-                msg_id,
-                {
-                    "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
-                    "structuredContent": data,
-                },
-            )
-        elif name == "save_settings":
-            data = write_settings(args)
-            send_response(
-                msg_id,
-                {
-                    "content": [{"type": "text", "text": "Settings saved."}],
-                    "structuredContent": data,
-                },
-            )
-        else:
-            send_response(msg_id, error={"code": -32601, "message": f"Unknown tool: {name}"})
-    elif method == "resources/list":
-        send_response(
-            msg_id,
-            {
-                "resources": [
-                    {
-                        "uri": APP_URI,
-                        "name": "Progress Rules Settings",
-                        "mimeType": "text/html;profile=mcp-app",
-                    }
-                ]
-            },
-        )
-    elif method == "resources/read":
-        uri = params.get("uri")
-        if uri == APP_URI:
-            send_response(
-                msg_id,
-                {
-                    "contents": [
-                        {
-                            "uri": APP_URI,
-                            "mimeType": "text/html;profile=mcp-app",
-                            "text": APP_HTML,
-                            "_meta": {"ui": {"prefersBorder": False}},
-                        }
-                    ]
-                },
-            )
-        else:
-            send_response(msg_id, error={"code": -32002, "message": f"Resource not found: {uri}"})
-    else:
-        send_response(msg_id, error={"code": -32601, "message": f"Method not found: {method}"})
-
-
-def main() -> None:
-    if hasattr(sys.stdin, "reconfigure"):
-        sys.stdin.reconfigure(encoding="utf-8")
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            req = json.loads(line)
-            handle_request(req)
-        except Exception as e:
-            sys.stderr.write(f"MCP error: {e}\n")
-            sys.stderr.flush()
-
-
-if __name__ == "__main__":
-    main()
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("line", (line) => {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  try {
+    handleRequest(JSON.parse(trimmed));
+  } catch (err) {
+    process.stderr.write(`MCP error: ${err?.message || err}\n`);
+  }
+});

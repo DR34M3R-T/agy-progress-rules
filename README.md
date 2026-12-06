@@ -14,7 +14,7 @@
 
 1. **软规则约束（`rules/AGENTS.md`）**：
    - 以 `trigger: always_on` 注入全局规范，要求 Agent 在连续工具调用之间用 1–3 句话简要说明当前发现与下一步计划，且只汇报真实观测到的结果。
-2. **确定性进度提醒（`hooks.json` + `hooks/progress_nudge.py`）**：
+2. **确定性进度提醒（`hooks.json` + `hooks/progress_nudge.mjs`）**：
    - 挂载 Antigravity 的 `PreInvocation` 生命周期钩子，在每次调用模型前检查 `transcriptPath` 末尾的对话轨迹。
    - 当连续“静默步数”（仅包含工具调用、无可见文本输出）达到设定阈值（默认 `5` 步）时，自动通过 `injectSteps` 注入一条 `systemMessage` 提醒，促使 Agent 先向用户汇报进度再继续执行。
 3. **轻量设置面板（`ui/settings_server.py`）**：
@@ -35,7 +35,7 @@ git clone https://github.com/DR34M3R-T/agy-progress-rules.git "$env:USERPROFILE\
 git clone https://github.com/DR34M3R-T/agy-progress-rules.git ~/.gemini/config/plugins/progress-rules
 ```
 
-> **提示**：macOS / Linux 用户如果系统仅提供 `python3` 命令，请将 `hooks.json` 中的 `python ./hooks/progress_nudge.py` 修改为 `python3 ./hooks/progress_nudge.py`。
+> **前置要求**：目标设备需安装 Node.js（`node` 在 `PATH` 中，零第三方依赖）。
 
 ### 项目级安装（随仓库共享）
 
@@ -43,24 +43,23 @@ git clone https://github.com/DR34M3R-T/agy-progress-rules.git ~/.gemini/config/p
 
 ## 打开设置 UI
 
-插件已通过 **MCP App**（`mcp_config.json` + `mcp_server.py`）直接集成到 Antigravity 内部：
+插件已通过 **MCP App**（`mcp_config.json` + `mcp_server.mjs`）直接集成到 Antigravity 内部：
 
 - **侧边栏 / 全局入口**：在 Antigravity 右侧边栏 `+` 菜单或左侧边栏中点击 **Progress Rules** 即可打开设置面板。
 - **对话内打开**：直接对 Agent 说“打开 progress-rules 设置”即可内嵌渲染设置面板。
-- **外部备用方式**：也可在插件目录下手动运行 `python ui/settings_server.py` 在浏览器中打开。
 
 ## 目录结构
 
 ```text
 progress-rules/
 ├── plugin.json             # Antigravity 插件清单
+├── mcp_config.json         # MCP Server 注册配置
+├── mcp_server.mjs          # 零依赖 Node.js MCP App 服务端
 ├── hooks.json              # PreInvocation 钩子配置
 ├── settings.json           # 插件配置文件（阈值、提示词、开关）
 ├── rules/
 │   └── AGENTS.md           # always_on 过程纪律规则
 ├── hooks/
-│   └── progress_nudge.py   # 静默步数统计与提醒注入脚本
-├── ui/
-│   └── settings_server.py  # 零依赖本地 Web 设置界面
+│   └── progress_nudge.mjs  # 静默步数统计与提醒注入脚本
 └── README.md
 ```
