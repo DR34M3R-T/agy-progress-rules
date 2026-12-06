@@ -268,7 +268,7 @@ def send_response(msg_id, result=None, error=None) -> None:
         resp["error"] = error
     else:
         resp["result"] = result
-    sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+    sys.stdout.write(json.dumps(resp, ensure_ascii=True) + "\n")
     sys.stdout.flush()
 
 
@@ -350,6 +350,10 @@ def handle_request(req: dict) -> None:
 
 
 def main() -> None:
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     for line in sys.stdin:
         line = line.strip()
         if not line:
