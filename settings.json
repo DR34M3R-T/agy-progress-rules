@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "everySteps": 5,
+  "nudgePrompt": "[Progress Nudge] You have executed {steps} consecutive silent steps without a user-facing update. Briefly narrate your current progress and next step in 1-3 sentences before continuing."
+}

@@ -2,13 +2,40 @@ import json
 import os
 import sys
 
-EVERY_STEPS = int(os.environ.get("PROGRESS_EVERY_STEPS", "5"))
+PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SETTINGS_PATH = os.path.join(PLUGIN_ROOT, "settings.json")
+DEFAULT_PROMPT = (
+    "[Progress Nudge] You have executed {steps} consecutive silent steps "
+    "without a user-facing update. Briefly narrate your current progress and next "
+    "step in 1-3 sentences before continuing."
+)
 TAIL_BYTES = 65536
+
+
+def load_settings() -> dict:
+    settings = {
+        "enabled": True,
+        "everySteps": 5,
+        "nudgePrompt": DEFAULT_PROMPT,
+    }
+    if os.path.isfile(SETTINGS_PATH):
+        try:
+            with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                settings.update(data)
+        except Exception:
+            pass
+    if "PROGRESS_EVERY_STEPS" in os.environ:
+        try:
+            settings["everySteps"] = int(os.environ["PROGRESS_EVERY_STEPS"])
+        except ValueError:
+            pass
+    return settings
 
 
 def has_visible_text(entry: dict) -> bool:
     """Return True if an assistant/model transcript entry contains visible text."""
-    # Check common top-level or nested message text fields
     for key in ("text", "content", "message"):
         val = entry.get(key)
         if isinstance(val, str) and val.strip():
@@ -66,6 +93,11 @@ def count_trailing_silent_steps(transcript_path: str) -> int:
 
 
 def main() -> None:
+    settings = load_settings()
+    if not settings.get("enabled", True):
+        print("{}")
+        return
+
     try:
         payload = json.load(sys.stdin)
     except Exception:
@@ -74,17 +106,16 @@ def main() -> None:
 
     transcript_path = payload.get("transcriptPath", "")
     silent_steps = count_trailing_silent_steps(transcript_path)
+    every_steps = max(1, int(settings.get("everySteps", 5)))
 
-    if silent_steps >= EVERY_STEPS:
+    if silent_steps >= every_steps:
+        prompt_tpl = settings.get("nudgePrompt") or DEFAULT_PROMPT
+        prompt_text = prompt_tpl.replace("{steps}", str(silent_steps))
         out = {
             "injectSteps": [
                 {
                     "systemMessage": {
-                        "systemMessage": (
-                            f"[Progress Nudge] You have executed {silent_steps} consecutive silent steps "
-                            "without a user-facing update. Briefly narrate your current progress and next "
-                            "step in 1-3 sentences before continuing."
-                        )
+                        "systemMessage": prompt_text
                     }
                 }
             ]
