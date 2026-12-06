@@ -1,0 +1,11 @@
+{
+  "progress-nudge": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python ./hooks/progress_nudge.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

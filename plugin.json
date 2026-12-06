@@ -1,0 +1,8 @@
+{
+  "name": "progress-rules",
+  "description": "Enforce process discipline and inject deterministic progress nudges when the agent runs consecutive silent tool steps without user-facing updates.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Adamaik/dsh-progress-rules"
+  }
+}
